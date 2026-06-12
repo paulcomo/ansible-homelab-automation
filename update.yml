@@ -1,0 +1,171 @@
+---
+# Safely updates all LXC containers in the linux_lxc inventory group.
+#
+# Safety strategy (in order):
+#   1. Verify a Proxmox Backup Server (PBS) backup exists within the last 24 hours.
+#      If no recent backup is found the play aborts for that host — protecting against
+#      updating a container with no recovery path.
+#   2. Take a Proxmox snapshot (unless the container has bind mounts, which block snapshots).
+#   3. Run apt dist-upgrade.
+#   4. Confirm SSH is still answering after the upgrade.
+#   5. On any failure, print the snapshot name for easy manual rollback via the Proxmox UI.
+#
+# serial: 3 means Ansible touches at most 3 containers at a time, limiting blast radius.
+# max_fail_percentage: 33 aborts the entire run if more than a third of hosts fail.
+#
+# Usage:
+#   ansible-playbook update.yml
+#   ansible-playbook update.yml --limit lxc-test-01   # single host
+
+- name: Snapshot and update containers
+  hosts: linux_lxc
+  become: true
+  serial: 3
+  max_fail_percentage: 33
+
+  pre_tasks:
+    # pct config shows the container's disk/network/mount configuration.
+    # We need this to detect bind mounts before attempting a snapshot.
+    - name: Check for bind mounts
+      ansible.builtin.command:
+        cmd: pct config {{ proxmox_vmid }}
+      delegate_to: "{{ proxmox_node }}.example.lab"
+      vars:
+        ansible_user: root
+      become: false
+      register: pct_config
+      changed_when: false
+      tags: [snapshot, update]
+
+    # Containers with bind-mounted host paths (mp0, mp1, …) cannot be snapshotted
+    # by Proxmox because the snapshot would not capture the external mount.
+    - name: Set bind mount fact
+      ansible.builtin.set_fact:
+        has_bind_mount: "{{ 'mp' in pct_config.stdout }}"
+      tags: [snapshot, update]
+
+    # Authenticate to PBS to get a short-lived ticket for the subsequent API calls.
+    # delegate_to: localhost keeps this API call local rather than running on the container.
+    - name: Get PBS auth ticket
+      ansible.builtin.uri:
+        url: "https://pbs.example.lab:8007/api2/json/access/ticket"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          username: "ansible@pbs"
+          password: "{{ vault_pbs_password }}"
+        validate_certs: false
+        return_content: true
+      register: pbs_ticket
+      become: false
+      delegate_to: localhost
+      check_mode: false
+      tags: [snapshot, update]
+
+    # List all snapshots in the configured PBS datastore, then filter for this
+    # container's VMID. If the newest backup is older than 24 hours, fail fast.
+    - name: Check PBS backup is recent
+      ansible.builtin.uri:
+        url: "https://pbs.example.lab:8007/api2/json/admin/datastore/{{ pbs_datastore }}/snapshots"
+        method: GET
+        headers:
+          Cookie: "PBSAuthCookie={{ pbs_ticket.json.data.ticket }}"
+          CSRFPreventionToken: "{{ pbs_ticket.json.data.CSRFPreventionToken }}"
+        validate_certs: false
+        return_content: true
+      register: pbs_tasks
+      become: false
+      delegate_to: localhost
+      check_mode: false
+      tags: [snapshot, update]
+
+    # now(fmt='%s') returns the current Unix timestamp. The filter chain finds the
+    # most recent backup for this container and compares it against now - 86400 seconds.
+    - name: Abort if no recent PBS backup found
+      ansible.builtin.fail:
+        msg: "No PBS backup in the last 24 hours for {{ inventory_hostname }} - aborting update."
+      when: >
+        pbs_tasks.json.data |
+        selectattr('backup-id', 'equalto', proxmox_vmid | string) |
+        selectattr('backup-type', 'equalto', 'ct') |
+        map(attribute='backup-time') |
+        list | max | default(0) < (now(fmt='%s') | int) - 86400
+      become: false
+      delegate_to: localhost
+      tags: [snapshot, update]
+
+    # Snapshot name includes the date so operators can identify and restore the right
+    # snapshot if an update goes wrong. cleanup-snapshots.yml (not in this excerpt)
+    # handles removing snapshots older than 48 hours.
+    - name: Take snapshot before update
+      community.proxmox.proxmox_snap:
+        api_host: "proxmox-node-01.example.lab"
+        api_port: 443
+        api_user: "{{ vault_proxmox_api_user }}"
+        api_token_id: "{{ vault_proxmox_api_token_id }}"
+        api_token_secret: "{{ lookup('env', 'HOMELAB_PROXMOX_TOKEN_SECRET') }}"
+        validate_certs: false
+        vmid: "{{ proxmox_vmid }}"
+        snapname: "pre-update-{{ lookup('pipe', 'date +%Y-%m-%d') }}"
+        description: "Auto snapshot before apt upgrade"
+        state: present
+      delegate_to: localhost
+      become: false
+      when: not (has_bind_mount | default(false))
+      tags: [snapshot, update]
+
+    # Containers with bind mounts proceed without a snapshot. The PBS backup check
+    # above still ran, so there is a known-good restore point — just not a snapshot.
+    - name: Warn if snapshot skipped due to bind mount
+      ansible.builtin.debug:
+        msg: "WARNING: {{ inventory_hostname }} has bind mounts - snapshots skipped. Verify PBS backup is current"
+      when: has_bind_mount | default(false)
+      tags: [snapshot, update]
+
+  tasks:
+    - name: Update and validate
+      block:
+        # Refresh the package cache before upgrading. cache_valid_time avoids
+        # redundant refreshes when running the playbook multiple times in quick succession.
+        - name: Update apt cache
+          ansible.builtin.apt:
+            update_cache: true
+            cache_valid_time: 3600
+          tags: [update]
+
+        # dist-upgrade handles dependency changes that upgrade cannot, which matters
+        # for kernel and init package upgrades common on LXC containers.
+        - name: Upgrade all packages
+          ansible.builtin.apt:
+            upgrade: dist
+          register: apt_result
+          tags: [update]
+
+        # A quick reconnect check catches upgrades that disrupt SSH (sshd restart,
+        # PAM changes, etc.) before we move on to the next host in the serial batch.
+        - name: Confirm SSH still reachable
+          ansible.builtin.wait_for_connection:
+            timeout: 60
+          tags: [update, validate]
+
+        - name: Print upgrade summary
+          ansible.builtin.debug:
+            msg: "{{ apt_result.stdout_lines | default(['No output']) }}"
+          tags: [update]
+
+      rescue:
+        # If any task in the block fails, surface the snapshot name so the operator
+        # can find and roll back the container in the Proxmox UI without guessing.
+        - name: Surface snapshot name for manual restore
+          ansible.builtin.debug:
+            msg: >
+              UPDATE FAILED on {{ inventory_hostname }}.
+              Snapshot to restore: pre-update-{{ ansible_date_time.date }}
+              Restore in Proxmox UI: Datacenter -> {{ inventory_hostname }} -> Snapshots -> Rollback.
+          tags: [update]
+
+      always:
+        - name: Record update attempt
+          ansible.builtin.debug:
+            msg: "Update attempt completed on {{ inventory_hostname }} - check output above"
+          tags: [update]

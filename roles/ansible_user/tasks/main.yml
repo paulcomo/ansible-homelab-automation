@@ -1,0 +1,51 @@
+---
+# Creates the Ansible service account used for all subsequent playbook runs.
+#
+# After this role runs, Ansible connects as this user (not root) for fleet
+# operations. The account has passwordless sudo so playbooks can escalate
+# privilege without storing a password anywhere.
+#
+# Run order in provision.yml:
+#   base → admin_user → ansible_user
+#
+# Once ansible_user exists, all future playbooks connect with:
+#   ansible_user: ansible  (set in group_vars)
+
+# Create the system user. password_lock: false allows SSH key auth even though
+# no password is set, which is the intended access method.
+- name: Ensure ansible user exists
+  ansible.builtin.user:
+    name: "{{ ansible_user_user }}"
+    shell: /bin/bash
+    state: present
+    password_lock: false
+  tags: [ansible_user, users]
+
+# sudo is not always present in minimal Debian LXC images.
+- name: Ensure sudo is installed
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+  tags: [ansible_user, users]
+
+# A sudoers drop-in is safer than editing /etc/sudoers directly — visudo
+# validates the syntax before writing, preventing a broken sudoers file.
+- name: Config passwordless sudo for ansible user
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/ansible
+    content: "ansible ALL=(ALL) NOPASSWD:ALL\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  tags: [ansible_user, users]
+
+# Deploy the control node's public key. The key path is defined in defaults/main.yml
+# and should point to the SSH key you use exclusively for Ansible (not your personal key).
+- name: Authorize ansible ssh key
+  ansible.posix.authorized_key:
+    user: "{{ ansible_user_user }}"
+    key: "{{ ansible_user_pub_key }}"
+    state: present
+  ignore_errors: "{{ ansible_check_mode }}"
+  tags: [ansible_user, users]

@@ -1,0 +1,19 @@
+# Managed by Ansible - do not edit manually
+Port 22
+Protocol 2
+
+PermitRootLogin yes
+PasswordAuthentication yes
+PubkeyAuthentication yes
+AuthorizedKeysFile .ssh/authorized_keys
+
+# Restrict SSH to only the service account and the break-glass admin.
+# Adapt these usernames to match your ansible_user_user and admin_user variables.
+AllowUsers ansible admin
+
+X11Forwarding no
+PrintMotd no
+AcceptEnv LANG LC_*
+Subsystem sftp /usr/lib/openssh/sftp-server
+
+UsePAM no

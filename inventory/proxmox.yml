@@ -1,0 +1,40 @@
+# Dynamic inventory via the community.proxmox.proxmox plugin.
+# Auto-discovers all running containers and VMs from the Proxmox API,
+# and exposes their facts (type, node, network config) for use in playbooks.
+#
+# The token secret is read from the environment — never hardcoded.
+# Set HOMELAB_PROXMOX_TOKEN_SECRET in your shell before running any playbook:
+#   export HOMELAB_PROXMOX_TOKEN_SECRET="your-token-secret-here"
+#
+# Adapt `url`, `user`, and `token_id` to match your Proxmox setup.
+
+plugin: community.proxmox.proxmox
+url: https://proxmox-node-01.example.lab
+user: root@pam
+token_id: ansible
+token_secret: "{{ lookup('env', 'HOMELAB_PROXMOX_TOKEN_SECRET') }}"
+validate_certs: true
+exclude_stopped: true
+want_facts: true
+
+# keyed_groups creates automatic inventory groups from Proxmox facts:
+#   - proxmox_type → groups 'lxc' and 'qemu'
+#   - proxmox_node → groups like 'node_proxmox-node-01'
+keyed_groups:
+  - key: proxmox_type
+    prefix: ""
+    separator: ""
+  - key: proxmox_node
+    prefix: node
+    separator: "_"
+
+compose:
+  # Pull the primary IP from Proxmox's net0 fact, stripping the CIDR suffix.
+  ansible_host: proxmox_net0.ip | default('') | regex_replace('/.*', '')
+  # Containers tagged 'ansible_skip' in the Proxmox UI are excluded automatically.
+  ansible_skip: "'ansible_skip' in (proxmox_tags | default([]))"
+
+# Append the domain suffix so inventory hostnames match your DNS zone.
+# Replace example.lab with your own internal domain.
+hostnames:
+  - "proxmox_name + '.example.lab'"

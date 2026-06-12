@@ -1,0 +1,9 @@
+---
+# Username for the Ansible service account on managed hosts.
+ansible_user_user: ansible
+
+# Path to the public key on the CONTROL NODE (not the managed host).
+# Generate a dedicated key pair for Ansible automation:
+#   ssh-keygen -t ed25519 -f ~/.ssh/ansible -C "ansible automation key"
+# Then set this to the path of the resulting .pub file.
+ansible_user_pub_key: "{{ lookup('file', '~/.ssh/ansible.pub') }}"

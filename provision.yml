@@ -1,0 +1,160 @@
+---
+# Provisions a fresh Debian LXC container on Proxmox, applies base configuration,
+# and bootstraps the service account needed for all subsequent Ansible runs.
+#
+# Usage:
+#   ansible-playbook provision.yml
+#
+# You will be prompted for:
+#   - new_hostname  — the short hostname for the container (e.g. wiki)
+#   - new_ip        — the container's static IP in CIDR notation (e.g. 192.0.2.50/24)
+#
+# Prerequisites:
+#   - HOMELAB_PROXMOX_TOKEN_SECRET must be set in your shell environment
+#   - The Proxmox node listed in group_vars/all/vars.yml must be reachable
+#   - A Debian template clone source (proxmox_template_vmid) must exist on the node
+
+- name: Provision new LXC from Debian template
+  hosts: localhost
+  gather_facts: false
+  become: false
+
+  vars_files:
+    - group_vars/all/vault.yml
+    - group_vars/all/vars.yml
+
+  vars_prompt:
+    - name: new_hostname
+      prompt: "Container hostname"
+      private: false
+    - name: new_ip
+      prompt: "Container IP (x.x.x.x/24)"
+      private: false
+
+  tasks:
+    # Derive the gateway (last octet .1) and VLAN tag (third octet)
+    # from the IP the operator supplied, so we don't need a separate prompt.
+    - name: Derive network values from IP
+      ansible.builtin.set_fact:
+        new_gateway: "{{ new_ip.split('.')[0] }}.{{ new_ip.split('.')[1] }}.{{ new_ip.split('.')[2] }}.1"
+        new_vlan_tag: "{{ new_ip.split('.')[2] if new_ip.split('.')[2] != '1' else '' }}"
+
+    # community.proxmox.proxmox clones an existing template container.
+    # vmid: 0 tells Proxmox to auto-assign the next free VMID.
+    # The token secret comes from the environment so it never touches the repo.
+    - name: Create LXC container
+      community.proxmox.proxmox:
+        api_host: "proxmox-node-01.example.lab"
+        api_user: "{{ vault_proxmox_api_user }}"
+        api_token_id: "{{ vault_proxmox_api_token_id }}"
+        api_token_secret: "{{ lookup('env', 'HOMELAB_PROXMOX_TOKEN_SECRET') }}"
+        api_port: 443
+        validate_certs: true
+        node: "{{ proxmox_node }}"
+        vmid: 0
+        hostname: "{{ new_hostname }}"
+        # Clone from the Debian bookworm template VMID defined in vars.yml
+        clone: "{{ proxmox_template_vmid }}"
+        storage: "{{ proxmox_storage }}"
+        memory: 512
+        cores: 1
+        # Build the netif string dynamically; VLAN tag is only appended when present
+        netif: >-
+          {"net0":"name=eth0,bridge={{ proxmox_network_bridge }},ip={{ new_ip }},gw={{ new_gateway }}{% if new_vlan_tag %},tag={{ new_vlan_tag }}{% endif %}"}
+        state: present
+        onboot: true
+        unprivileged: true
+      tags: [provision]
+      register: create_result
+
+    - name: Debug create result
+      ansible.builtin.debug:
+        var: create_result
+      tags: [provision]
+
+    # The Proxmox API sometimes doesn't apply the network config reliably on a
+    # clone, so we read back the running config and reconcile via pct if needed.
+    - name: Get current network config
+      ansible.builtin.command:
+        cmd: pct config {{ create_result.vmid }}
+      delegate_to: proxmox-node-01
+      register: pct_config
+      changed_when: false
+      tags: [provision, network]
+
+    - name: Set container network config via pct
+      ansible.builtin.command:
+        cmd: >
+          pct set {{ create_result.vmid }}
+            --net0 name=eth0,bridge={{ proxmox_network_bridge }},ip={{ new_ip }},gw={{ new_gateway }}{% if new_vlan_tag %},tag={{ new_vlan_tag }}{% endif %}
+      delegate_to: proxmox-node-01
+      changed_when: true
+      when: new_ip | regex_replace('/.*', '') not in pct_config.stdout
+      tags: [provision, network]
+
+    - name: Start container
+      community.proxmox.proxmox:
+        api_host: "proxmox-node-01.example.lab"
+        api_port: 443
+        api_user: "{{ vault_proxmox_api_user }}"
+        api_token_id: "{{ vault_proxmox_api_token_id }}"
+        api_token_secret: "{{ lookup('env', 'HOMELAB_PROXMOX_TOKEN_SECRET') }}"
+        validate_certs: true
+        node: "{{ proxmox_node }}"
+        vmid: "{{ create_result.vmid }}"
+        state: started
+      tags: [provision]
+
+    # A single ping from inside the container wakes the network stack after start,
+    # preventing SSH timeouts on containers with slow DHCP/static negotiation.
+    - name: Kick network
+      ansible.builtin.command:
+        cmd: pct exec {{ create_result.vmid }} -- ping -c1 -W1 {{ new_gateway }}
+      delegate_to: proxmox-node-01
+      changed_when: false
+      failed_when: false
+      tags: [provision]
+
+    # Block until SSH is answering before we hand off to the configure play.
+    - name: Wait for SSH
+      ansible.builtin.wait_for:
+        host: "{{ new_ip | regex_replace('/.*', '') }}"
+        port: 22
+        delay: 10
+        timeout: 180
+      tags: [provision]
+
+    # add_host exists only for this playbook run — it is not written to inventory.
+    # The operator must add the host to inventory/inventory.yml manually afterward.
+    - name: Add new container to in-memory group for this run
+      ansible.builtin.add_host:
+        name: "{{ new_hostname }}"
+        groups: new_containers
+        ansible_host: "{{ new_ip | regex_replace('/.*', '') }}"
+        ansible_user: root
+      tags: [provision]
+
+# Apply the base role (packages, MOTD) to the freshly started container.
+# We connect as root here because the ansible service account doesn't exist yet.
+- name: Configure new container
+  hosts: new_containers
+  become: false
+  remote_user: root
+  tags: [configure]
+
+  roles:
+    - base
+
+# Bootstrap the break-glass admin account and the ansible service account.
+# After this play the container is fully managed by Ansible.
+# Note: the DNS sync step (dns-rewrites.yml) from the original homelab setup is
+# intentionally omitted here — adapt to your own DNS automation if needed.
+- name: Deploy users to new container
+  hosts: new_containers
+  become: true
+  remote_user: root
+  tags: [users]
+
+  roles:
+    - admin_user
+    - ansible_user

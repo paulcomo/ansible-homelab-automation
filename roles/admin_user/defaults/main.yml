@@ -1,0 +1,10 @@
+---
+# Username for the break-glass admin account.
+admin_user_name: admin
+
+# Login shell for the admin account.
+admin_user_shell: /bin/bash
+
+# Password sourced from vault — never set a plaintext default here.
+# Define vault_admin_password in group_vars/all/vault.yml (encrypted).
+admin_user_password: "{{ vault_admin_password }}"

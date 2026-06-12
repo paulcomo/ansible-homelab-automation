@@ -1,0 +1,14 @@
+# This file is intentionally NOT vault-encrypted in this example.
+# In a real deployment, encrypt it with:
+#   ansible-vault encrypt group_vars/all/vault.yml
+#
+# Variables expected by the playbooks and roles.
+# Replace each value with your own before encrypting.
+#
+# vault_proxmox_api_user: "ansible@pve"
+# vault_proxmox_api_token_id: "ansible-token"
+# vault_pbs_password: "your-pbs-ansible-account-password"
+# vault_admin_password: "your-admin-account-password"
+# vault_ansible_user_password: "your-ansible-service-account-password"
+#
+# The admin_user role hashes vault_admin_password before sending it to the host.

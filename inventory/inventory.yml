@@ -1,0 +1,47 @@
+# Static inventory groups.
+#
+# Most hosts are auto-discovered by the Proxmox dynamic inventory plugin
+# (proxmox.yml) and appear under the 'lxc' and 'qemu' groups automatically.
+# This file defines the logical targeting groups used by the playbooks.
+#
+# Adapt host names to match your own Proxmox container/VM names.
+
+all:
+  children:
+    linux_lxc:
+      hosts:
+        # --- Production LXC containers ---
+        # Add your containers here. Names must match the hostname set in Proxmox.
+        # Containers that have bind-mounted host paths are flagged so update.yml
+        # can skip snapshotting them (Proxmox cannot snapshot containers with mounts).
+        lxc-app-01:
+        lxc-app-02:
+          has_bind_mount: true   # this container has host path mounts
+        lxc-app-03:
+          has_bind_mount: true
+      children:
+        # --- Test/staging containers for validating playbooks before fleet runs ---
+        lab_lxc:
+          hosts:
+            lxc-test-01:
+            lxc-test-02:
+
+    # --- Hosts running Docker Compose stacks ---
+    docker_hosts:
+      hosts:
+        lxc-docker-01:
+
+    # --- Proxmox API targets (never SSH'd to directly by playbooks) ---
+    proxmox_nodes:
+      vars:
+        ansible_user: root
+      hosts:
+        proxmox-node-01:
+        proxmox-node-02:
+        pbs:
+
+    # --- DNS servers (updated deliberately, not as part of fleet runs) ---
+    dns_servers:
+      hosts:
+        dns-server-hw:
+        dns-server-lxc:

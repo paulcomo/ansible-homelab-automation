@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT-0
+---
+# defaults file for roles/base
+
+# Default username created on containers for local access.
+# Override per-host or per-group in host_vars / group_vars if needed.
+base_lab_user: labuser
+
+# Text shown in the dynamic MOTD template (motd.j2).
+# The template appends live system facts (hostname, IP, kernel) from Ansible.
+base_motd_content: "Homelab - Managed by Ansible\n"

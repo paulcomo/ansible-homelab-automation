@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT-0
+---
+# tasks file for roles/base
+#
+# Applied to every LXC container immediately after provisioning and on every
+# fleet run. All tasks are idempotent — running this role twice has no effect.
+
+# Install a minimal tool set useful on any Debian-based container.
+# update_cache refreshes the apt index on first run so the task doesn't fail
+# on a freshly cloned container that hasn't fetched package metadata yet.
+- name: Ensure base packages are installed (Debian family)
+  ansible.builtin.apt:
+    name:
+      - vim
+      - curl
+      - htop
+      - git
+      - apt-utils
+    state: present
+    update_cache: true
+  when: ansible_facts['os_family'] == "Debian"
+  tags: [base, packages]
+
+# Push a dynamic MOTD generated from Ansible facts so every SSH login shows
+# the hostname, OS version, kernel, and IP at a glance.
+# The motd.j2 template references ansible_facts gathered earlier in the play.
+- name: Deploy MOTD from template
+  ansible.builtin.template:
+    src: motd.j2
+    dest: /etc/motd
+    mode: "0644"
+  tags: [base, motd]
+
+# sshd_config hardening is available (see templates/sshd_config.j2) but left
+# commented out so readers can evaluate it before applying to their environment.
+# name: Deploy sshd_config from template
+#  ansible.builtin.template:
+#    src: sshd_config.j2
+#    dest: /etc/ssh/sshd_config
+#    owner: root
+#    group: root
+#    mode: "0600"
+#    validate: /usr/sbin/sshd -t -f %s
+#  notify: Restart sshd
+#  tags: [base, ssh]

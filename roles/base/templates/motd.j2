@@ -1,0 +1,10 @@
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  {{ inventory_hostname }}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  OS      : {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+  Kernel  : {{ ansible_facts['kernel'] }}
+  Arch    : {{ ansible_facts['architecture'] }}
+  RAM     : {{ (ansible_facts['memtotal_mb'] / 1024) | round(1) }} GB
+  IP      : {{ ansible_facts['default_ipv4']['address'] }}
+  Managed : Ansible — {{ ansible_facts['date_time']['date'] }}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

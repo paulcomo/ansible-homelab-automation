@@ -1,0 +1,26 @@
+# Variables applied to every host in inventory.
+#
+# Adapt these values to your own Proxmox environment before running any playbook.
+
+# Proxmox node name — must match the node name shown in the Proxmox UI.
+proxmox_node: proxmox-node-01
+
+# Template container VMID to clone when provisioning new LXCs.
+# Create a Debian bookworm container, configure it as a base template,
+# then set its VMID here.
+proxmox_template_vmid: 9000
+
+# Storage pool where new container disks are created.
+proxmox_storage: local-lvm
+
+# Network bridge for container NICs (default Proxmox bridge is vmbr0).
+proxmox_network_bridge: vmbr0
+
+# Default VLAN tag for new containers (0 = untagged).
+proxmox_vlan_tag: 10
+
+# PBS datastore name — shown in PBS UI under "Datastore".
+pbs_datastore: main-datastore
+
+# Admin account password (sourced from vault — see group_vars/all/vault.yml).
+admin_password: "{{ vault_admin_password }}"

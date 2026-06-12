@@ -1,0 +1,51 @@
+---
+# Creates a break-glass admin account on every managed container.
+#
+# "Break-glass" means this account is not used for day-to-day Ansible runs
+# (that's the ansible service account's job), but it provides a password-based
+# fallback if the ansible SSH key is lost, rotated, or the service account is
+# accidentally removed.
+#
+# The password is stored in Ansible Vault — never in plaintext in the repo.
+# Set vault_admin_password in group_vars/all/vault.yml.
+
+# sudo is not always present in minimal Debian LXC images.
+- name: Ensure sudo is installed
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  tags: [admin_user, users]
+
+# Create the group first so the user task can reference it by name.
+- name: Ensure admin group exists
+  ansible.builtin.group:
+    name: "{{ admin_user_name }}"
+    state: present
+  tags: [admin_user, users]
+
+# update_password: on_create means Ansible won't re-hash and re-set the password
+# on every run — only when the account is first created. This avoids wiping any
+# password changes made out-of-band (e.g., a manual password rotation).
+- name: Create admin user
+  ansible.builtin.user:
+    name: "{{ admin_user_name }}"
+    password: "{{ admin_user_password | password_hash('sha512') }}"
+    shell: "{{ admin_user_shell }}"
+    state: present
+    update_password: on_create
+  no_log: true
+  tags: [admin_user, users]
+
+# Full sudo access (ALL commands, all users/groups) for the break-glass account.
+# A sudoers drop-in is used so visudo validates syntax before applying.
+- name: Config sudo for admin user
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/admin
+    content: "{{ admin_user_name }} ALL=(ALL:ALL) ALL\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  tags: [admin_user, users]
