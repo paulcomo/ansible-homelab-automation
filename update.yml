@@ -54,7 +54,7 @@
         body:
           username: "ansible@pbs"
           password: "{{ vault_pbs_password }}"
-        validate_certs: false  # set to true if PBS has a valid cert
+        validate_certs: false  # set to true if your PBS instance has a valid cert
         return_content: true
       register: pbs_ticket
       become: false
@@ -71,7 +71,7 @@
         headers:
           Cookie: "PBSAuthCookie={{ pbs_ticket.json.data.ticket }}"
           CSRFPreventionToken: "{{ pbs_ticket.json.data.CSRFPreventionToken }}"
-        validate_certs: false  # set to true if PBS has a valid cert
+        validate_certs: false  # set to true if your PBS instance has a valid cert
         return_content: true
       register: pbs_tasks
       become: false
@@ -104,7 +104,7 @@
         api_user: "{{ vault_proxmox_api_user }}"
         api_token_id: "{{ vault_proxmox_api_token_id }}"
         api_token_secret: "{{ lookup('env', 'HOMELAB_PROXMOX_TOKEN_SECRET') }}"
-        validate_certs: false
+        validate_certs: false  # set to true if your PBS instance has a valid cert
         vmid: "{{ proxmox_vmid }}"
         snapname: "pre-update-{{ lookup('pipe', 'date +%Y-%m-%d') }}"
         description: "Auto snapshot before apt upgrade"

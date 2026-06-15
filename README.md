@@ -1,7 +1,6 @@
 # ansible-homelab-automation
 
-An excerpt from a personal homelab Ansible project, written up in the accompanying
-blog post **"How I Automated My Homelab with Ansible."**
+Opinionated Ansible automation for a Proxmox homelab, demonstrating provisioning, dynamic inventory, backup-gated updates, and reproducible infrastructure.
 
 This repo demonstrates:
 
@@ -161,8 +160,7 @@ This is a subset of a larger homelab automation project. Not included here:
 - **Site playbook** — a top-level `site.yml` that orchestrates all roles across
   the full fleet
 
-The full project and the blog post context are at
-[paulcomo on GitHub](https://github.com/paulcomo).
+For the design decisions and story behind this project, see the accompanying article: [How I Automated My Homelab with Ansible](https://paulcomo.github.io/posts/how-i-automated-my-homelab-with-ansible/)
 
 ---
 

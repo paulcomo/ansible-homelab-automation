@@ -5,3 +5,8 @@ __pycache__/
 .vagrant/
 # Keep vault.yml tracked (it's a commented example in this repo, not encrypted)
 # If you encrypt it, you may want to keep it tracked
+*.swp
+.env
+.env.*
+.venv/
+venv/
