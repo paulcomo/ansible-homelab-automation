@@ -77,7 +77,7 @@
     - name: Get current network config
       ansible.builtin.command:
         cmd: pct config {{ create_result.vmid }}
-      delegate_to: proxmox-node-01
+      delegate_to: "{{ proxmox_node }}.example.lab"
       register: pct_config
       changed_when: false
       tags: [provision, network]
@@ -87,7 +87,7 @@
         cmd: >
           pct set {{ create_result.vmid }}
             --net0 name=eth0,bridge={{ proxmox_network_bridge }},ip={{ new_ip }},gw={{ new_gateway }}{% if new_vlan_tag %},tag={{ new_vlan_tag }}{% endif %}
-      delegate_to: proxmox-node-01
+      delegate_to: "{{ proxmox_node }}.example.lab"
       changed_when: true
       when: new_ip | regex_replace('/.*', '') not in pct_config.stdout
       tags: [provision, network]
@@ -110,7 +110,7 @@
     - name: Kick network
       ansible.builtin.command:
         cmd: pct exec {{ create_result.vmid }} -- ping -c1 -W1 {{ new_gateway }}
-      delegate_to: proxmox-node-01
+      delegate_to: "{{ proxmox_node }}.example.lab"
       changed_when: false
       failed_when: false
       tags: [provision]
