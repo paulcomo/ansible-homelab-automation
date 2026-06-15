@@ -166,4 +166,4 @@ For the design decisions and story behind this project, see the accompanying art
 
 ## License
 
-MIT-0
+MIT
