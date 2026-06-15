@@ -2,6 +2,10 @@
 
 Opinionated Ansible automation for a Proxmox homelab, demonstrating provisioning, dynamic inventory, backup-gated updates, and reproducible infrastructure.
 
+> **Note:** This repo was built for a specific homelab environment and sanitized
+> for publication. Variable names, group structures, and playbook logic reflect
+> my exact setup. Treat it as a reference and starting point, not a drop-in solution.
+
 This repo demonstrates:
 
 - **Proxmox API provisioning** — spinning up a Debian LXC container from a template
@@ -34,8 +38,6 @@ ansible-homelab-automation/
 │   └── all/
 │       ├── vars.yml       # Non-secret shared variables (node names, storage, etc.)
 │       └── vault.yml      # Vault-encrypted secrets template (see below)
-├── host_vars/
-│   └── proxmox-node-01.yml
 └── roles/
     ├── base/              # Package install + MOTD on every container
     ├── ansible_user/      # Ansible service account + SSH key deployment
@@ -55,6 +57,10 @@ ansible-galaxy collection install community.proxmox ansible.posix
 # Python dependencies (install via pipx inject ansible-core or pip)
 pip install proxmoxer requests
 ```
+
+The playbooks in this repo were built alongside the
+[Learn Linux TV Ansible series](https://www.youtube.com/playlist?list=PLT98CRl2KxKEUHie1m24-wkyHpEsa4Y70) —
+highly recommended if you're starting from scratch.
 
 ### 2. Proxmox API token
 

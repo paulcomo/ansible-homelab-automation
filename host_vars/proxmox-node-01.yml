@@ -1,4 +1,0 @@
-# Static IP for the primary Proxmox node.
-# update.yml and provision.yml delegate pct commands to this host.
-# Replace with your Proxmox node's actual management IP.
-ansible_host: 192.0.2.10

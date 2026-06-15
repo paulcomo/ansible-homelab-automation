@@ -5,10 +5,10 @@
 # Proxmox node name — must match the node name shown in the Proxmox UI.
 proxmox_node: proxmox-node-01
 
-# Template container VMID to clone when provisioning new LXCs.
-# Create a Debian bookworm container, configure it as a base template,
-# then set its VMID here.
-proxmox_template_vmid: 9000
+# VMID of your Debian template container.
+# Create a Debian bookworm container, configure it as your base template,
+# convert it to a template in the Proxmox UI, then note its VMID here.
+proxmox_template_vmid: 101
 
 # Storage pool where new container disks are created.
 proxmox_storage: local-lvm
